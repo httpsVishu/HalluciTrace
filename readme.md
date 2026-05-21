@@ -1,22 +1,13 @@
 # HalluciTrace
 
-Hallucination propagation tracker for long-running AI agent workflows.
+HalluciTrace solves the problem of hallucination propagation in long-running AI agent workflows. Most approaches treat hallucination as a per-step output problem, where each response is checked individually. But in real agent systems, a false claim introduced at step 3 does not stay at step 3. It becomes context for steps 4–20, and the agent continues building on top of it. By the time the final output is wrong, the original hallucination is often invisible in the trace.
 
-Most approaches treat hallucination as a per-step output problem.  
-HalluciTrace treats it as a **propagation problem**.
-
-A false claim injected at step 3 doesn't stay at step 3. It becomes
-context for steps 4–20. The agent builds on it. By the time the final
-output is wrong, the original error is invisible in the trace.
-
-HalluciTrace surfaces where the hallucination entered, which steps it
-contaminated, and whether the agent ever self-corrected.
+HalluciTrace treats hallucination as a propagation problem instead of just an output problem. It surfaces where the hallucination first entered the workflow, which downstream steps became contaminated by it, how the incorrect information propagated through the reasoning chain and whether the agent ever self-corrected. This helps developers understand not just whether the final answer is wrong, but how the system became wrong in the first place, making long-running AI agents easier to debug, analyze and improve.
 
 ---
 
 ## Live demo
-
-[hallucitrace.vercel.app](https://hallucitrace.vercel.app)
+[halluci-trace.vercel.app](https://halluci-trace.vercel.app)
 
 ---
 
@@ -44,7 +35,7 @@ Use `←` `→` to step through frames, `Space` to autoplay.
 
 **Claims view**  
 Full audit table of every extracted claim with verification status,
-reference match, and similarity score. Filterable by status.
+reference match and similarity score. Filterable by status.
 
 ---
 
