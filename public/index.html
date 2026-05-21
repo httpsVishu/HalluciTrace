@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>HalluciTrace</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { mono: ['JetBrains Mono','Fira Code','monospace'] },
+      colors: {
+        bg:      '#0b0e14',
+        surface: '#111620',
+        panel:   '#161c28',
+        border:  '#1f2d40',
+        muted:   '#2a3a52',
+        dim:     '#4a6080',
+        subtle:  '#7a90a8',
+        text:    '#c2d0e0',
+        accent:  '#3b9eff',
+        red:     '#e05c5c',
+        amber:   '#d4963a',
+        green:   '#4caf82',
+        purple:  '#9b72e8',
+      }
+    }
+  }
+}
+</script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0b0e14;color:#c2d0e0;font-family:'JetBrains Mono','Fira Code',monospace;min-height:100vh}
+  ::-webkit-scrollbar{width:4px;height:4px}
+  ::-webkit-scrollbar-track{background:#0b0e14}
+  ::-webkit-scrollbar-thumb{background:#1f2d40;border-radius:2px}
+
+  /* Heatmap cell */
+  .hm-cell{
+    transition:all .15s;
+    cursor:default;
+    border:1px solid #0b0e14;
+    position:relative;
+    display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:600;color:rgba(255,255,255,0.9);
+  }
+  .hm-cell:hover{border-color:#3b9eff;z-index:10}
+  .hm-cell .type-badge{
+    position:absolute;top:2px;right:3px;
+    font-size:8px;font-weight:700;opacity:.7;
+  }
+
+  /* Step pill in heatmap axis */
+  .step-pill{
+    font-size:10px;text-align:center;padding:3px 0;
+    border-radius:2px;transition:background .15s;
+  }
+
+  /* Replay timeline */
+  .timeline-step{
+    width:32px;height:32px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:700;
+    border:2px solid #1f2d40;
+    transition:all .3s cubic-bezier(.16,1,.3,1);
+    cursor:pointer;flex-shrink:0;
+    position:relative;
+  }
+  .timeline-step::after{
+    content:'';position:absolute;top:50%;left:100%;
+    width:20px;height:1px;background:#1f2d40;
+  }
+  .timeline-step:last-child::after{display:none}
+
+  .ts-clean     {background:#111620;border-color:#1f2d40;color:#4a6080}
+  .ts-origin    {background:rgba(224,92,92,.15);border-color:#e05c5c;color:#e05c5c}
+  .ts-infected  {background:rgba(212,150,58,.12);border-color:#d4963a;color:#d4963a}
+  .ts-corrected {background:rgba(76,175,130,.12);border-color:#4caf82;color:#4caf82}
+  .ts-active    {background:#3b9eff;border-color:#3b9eff;color:#0b0e14;
+                 box-shadow:0 0 0 4px rgba(59,158,255,.2);transform:scale(1.15)}
+  .ts-active::after{background:#3b9eff}
+
+  /* Frame type badges */
+  .ft-INTRODUCED {background:rgba(224,92,92,.15);color:#e05c5c;border:1px solid rgba(224,92,92,.3)}
+  .ft-REUSED     {background:rgba(212,150,58,.15);color:#d4963a;border:1px solid rgba(212,150,58,.3)}
+  .ft-AMPLIFIED  {background:rgba(224,92,92,.25);color:#ff8080;border:1px solid rgba(224,92,92,.5)}
+  .ft-CORRECTED  {background:rgba(76,175,130,.15);color:#4caf82;border:1px solid rgba(76,175,130,.3)}
+  .ft-FAILURE    {background:rgba(155,114,232,.2);color:#c4a0ff;border:1px solid rgba(155,114,232,.4)}
+
+  /* Claim card */
+  .claim-card{
+    border:1px solid #1f2d40;background:#111620;
+    padding:16px;border-radius:3px;
+    transition:border-color .2s;
+  }
+  .claim-card.active{border-color:#3b9eff;background:#0f1520}
+  .claim-card.hallucinated{border-color:rgba(224,92,92,.4);background:rgba(224,92,92,.04)}
+  .claim-card.corrected{border-color:rgba(76,175,130,.35)}
+
+  /* Narrative box */
+  .narrative-box{
+    background:#111620;border:1px solid #1f2d40;
+    border-left:3px solid #3b9eff;
+    padding:14px 16px;font-size:12px;line-height:1.8;color:#7a90a8;
+  }
+  .narrative-box.INTRODUCED{border-left-color:#e05c5c}
+  .narrative-box.REUSED    {border-left-color:#d4963a}
+  .narrative-box.AMPLIFIED {border-left-color:#ff6060}
+  .narrative-box.CORRECTED {border-left-color:#4caf82}
+  .narrative-box.FAILURE   {border-left-color:#9b72e8}
+
+  /* Progress bar */
+  #replay-progress{height:2px;background:#1f2d40;position:relative}
+  #replay-progress-fill{height:100%;background:#3b9eff;transition:width .3s}
+
+  /* Fade animation */
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+  .fade-in{animation:fadeIn .25s ease both}
+
+  /* Tab */
+  .tab{padding:8px 18px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+       border-bottom:2px solid transparent;color:#4a6080;cursor:pointer;transition:all .15s;white-space:nowrap}
+  .tab:hover{color:#7a90a8}
+  .tab.active{color:#3b9eff;border-bottom-color:#3b9eff}
+
+  /* Kbd */
+  kbd{background:#161c28;border:1px solid #1f2d40;border-radius:3px;
+      padding:2px 6px;font-size:10px;color:#7a90a8}
+
+  /* Tooltip */
+  .hm-tooltip{
+    position:fixed;background:#161c28;border:1px solid #1f2d40;
+    padding:10px 14px;font-size:11px;pointer-events:none;
+    opacity:0;transition:opacity .1s;z-index:100;max-width:320px;line-height:1.6;
+    box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+  .hm-tooltip.show{opacity:1}
+
+  input,textarea,select{
+    background:#111620;border:1px solid #1f2d40;color:#c2d0e0;
+    font-family:inherit;font-size:12px;outline:none;
+    transition:border-color .15s;
+  }
+  input:focus,textarea:focus,select:focus{border-color:#3b9eff}
+  select option{background:#111620}
+
+  .btn-primary{
+    background:#3b9eff;color:#0b0e14;border:none;font-family:inherit;
+    font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+    padding:8px 18px;cursor:pointer;transition:all .15s;
+  }
+  .btn-primary:hover{background:#5aadff}
+  .btn-primary:disabled{background:#1f2d40;color:#4a6080;cursor:not-allowed}
+
+  .btn-ghost{
+    background:transparent;color:#7a90a8;border:1px solid #1f2d40;
+    font-family:inherit;font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+    padding:7px 16px;cursor:pointer;transition:all .15s;
+  }
+  .btn-ghost:hover{border-color:#3b9eff;color:#3b9eff}
+
+  .stat-card{background:#111620;border:1px solid #1f2d40;padding:16px 20px}
+
+  /* Similarity bar */
+  .sim-bar{height:3px;background:#1f2d40;border-radius:1px;overflow:hidden;margin-top:4px}
+  .sim-fill{height:100%;border-radius:1px;transition:width .4s}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════ TOOLTIP -->
+<div class="hm-tooltip" id="tooltip"></div>
+
+<!-- ═══════════════════════════ HEADER -->
+<header style="background:#0b0e14;border-bottom:1px solid #1f2d40;position:sticky;top:0;z-index:50">
+  <div style="max-width:1400px;margin:0 auto;padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:52px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="width:8px;height:8px;background:#e05c5c;border-radius:50%;box-shadow:0 0 8px #e05c5c"></div>
+      <span style="font-size:14px;font-weight:700;letter-spacing:-.01em;color:#c2d0e0">HalluciTrace</span>
+      <span style="font-size:10px;color:#4a6080;text-transform:uppercase;letter-spacing:.08em">v1.0</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <select id="demo-select" style="padding:5px 10px;font-size:11px">
+        <option value="">— load demo —</option>
+        <option value="tesla">Tesla Research Agent (12 steps)</option>
+        <option value="security">Security Audit Agent (10 steps)</option>
+      </select>
+      <button class="btn-ghost" id="open-custom">Custom trace</button>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════ CUSTOM MODAL -->
+<div id="custom-modal" style="display:none;position:fixed;inset:0;background:rgba(11,14,20,.92);z-index:200;align-items:center;justify-content:center;padding:24px">
+  <div style="width:100%;max-width:640px;background:#111620;border:1px solid #1f2d40;padding:24px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <span style="font-size:13px;font-weight:700">Custom Trace Input</span>
+      <button id="close-modal" style="background:none;border:none;color:#4a6080;cursor:pointer;font-size:16px;font-family:inherit">✕</button>
+    </div>
+    <p style="font-size:11px;color:#4a6080;margin-bottom:8px">Agent trace JSON — array of <code style="color:#3b9eff">{step, output}</code></p>
+    <textarea id="trace-input" rows="8" style="width:100%;padding:10px;resize:none;margin-bottom:12px" placeholder='[{"step":1,"output":"..."},{"step":2,"output":"..."}]'></textarea>
+    <p style="font-size:11px;color:#4a6080;margin-bottom:8px">Reference claims JSON — array of <code style="color:#3b9eff">{claim, status, explanation}</code></p>
+    <textarea id="refs-input" rows="6" style="width:100%;padding:10px;resize:none;margin-bottom:16px" placeholder='[{"claim":"Tesla founded in 2003","status":"true","explanation":"..."}]'></textarea>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn-ghost" id="close-modal2">Cancel</button>
+      <button class="btn-primary" id="submit-custom">Analyze</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ LOADING -->
+<div id="loading" style="display:none;position:fixed;inset:0;background:rgba(11,14,20,.85);z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:12px">
+  <div style="width:36px;height:36px;border:2px solid #1f2d40;border-top-color:#3b9eff;border-radius:50%;animation:spin .7s linear infinite"></div>
+  <span id="loading-msg" style="font-size:11px;color:#4a6080;text-transform:uppercase;letter-spacing:.1em">Analyzing…</span>
+</div>
+<style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+
+<!-- ═══════════════════════════ EMPTY STATE -->
+<div id="empty-state" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 52px);gap:16px;padding:40px">
+  <div style="font-size:48px;opacity:.06">◈</div>
+  <p style="font-size:18px;font-weight:700;color:#c2d0e0">No trace loaded</p>
+  <p style="font-size:12px;color:#4a6080;text-align:center;max-width:380px;line-height:1.8">
+    Load a demo trace from the header, or paste your own agent execution JSON to analyze hallucination propagation.
+  </p>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <button class="btn-primary" onclick="loadDemo('tesla')">Load Tesla Demo</button>
+    <button class="btn-ghost" id="open-custom2">Paste Custom Trace</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ MAIN RESULTS -->
+<div id="main" style="display:none;max-width:1400px;margin:0 auto;padding:24px">
+
+  <!-- Stats row -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:24px" id="stats-row"></div>
+
+  <!-- Tab bar -->
+  <div style="border-bottom:1px solid #1f2d40;display:flex;margin-bottom:24px;overflow-x:auto">
+    <button class="tab active" data-tab="heatmap">Heatmap</button>
+    <button class="tab" data-tab="replay">Replay Mode</button>
+    <button class="tab" data-tab="claims">All Claims</button>
+  </div>
+
+  <!-- ── HEATMAP TAB ───────────────────────────────────── -->
+  <div id="tab-heatmap" class="tab-content">
+    <div style="display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start">
+
+      <!-- Heatmap -->
+      <div>
+        <p style="font-size:11px;color:#4a6080;margin-bottom:12px;line-height:1.7">
+          Each cell shows propagation edge count from source step (row) → target step (col).
+          Darker = more contamination. Row label color = step health.
+        </p>
+        <div id="heatmap-container" style="overflow-x:auto"></div>
+
+        <!-- Legend -->
+        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:16px">
+          <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:50%;background:#e05c5c"></div><span style="font-size:10px;color:#4a6080">P = propagated</span></div>
+          <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:50%;background:#d4963a"></div><span style="font-size:10px;color:#4a6080">A = amplified</span></div>
+          <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:50%;background:#4caf82"></div><span style="font-size:10px;color:#4a6080">C = corrected</span></div>
+          <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:50%;background:#7a90a8"></div><span style="font-size:10px;color:#4a6080">U = unknown spread</span></div>
+          <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:50%;background:#e05c5c;opacity:.3"></div><span style="font-size:10px;color:#4a6080">row label red = step has false claim</span></div>
+        </div>
+      </div>
+
+      <!-- Blast radius sidebar -->
+      <div>
+        <p style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#4a6080;margin-bottom:12px">Blast Radii</p>
+        <div id="blast-list" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── REPLAY TAB ───────────────────────────────────── -->
+  <div id="tab-replay" class="tab-content" style="display:none">
+
+    <!-- Timeline -->
+    <div style="background:#111620;border:1px solid #1f2d40;padding:20px;margin-bottom:20px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+        <span style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#4a6080">Step timeline</span>
+        <div style="flex:1"></div>
+        <span style="font-size:10px;color:#4a6080">
+          Frame <span id="frame-current">0</span> / <span id="frame-total">0</span>
+        </span>
+      </div>
+      <div id="replay-timeline" style="display:flex;align-items:center;gap:0;overflow-x:auto;padding-bottom:8px"></div>
+    </div>
+
+    <!-- Progress -->
+    <div id="replay-progress" style="margin-bottom:20px;border-radius:1px">
+      <div id="replay-progress-fill" style="width:0%"></div>
+    </div>
+
+    <!-- Frame content -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px" id="frame-grid">
+
+      <!-- Left: active claim -->
+      <div>
+        <p style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#4a6080;margin-bottom:10px">Active claim</p>
+        <div id="active-claim-card" class="claim-card" style="min-height:120px"></div>
+      </div>
+
+      <!-- Right: origin claim -->
+      <div>
+        <p style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#4a6080;margin-bottom:10px">Origin claim</p>
+        <div id="origin-claim-card" class="claim-card" style="min-height:120px"></div>
+      </div>
+
+    </div>
+
+    <!-- Narrative -->
+    <div id="narrative-box" class="narrative-box" style="margin-bottom:20px;white-space:pre-line"></div>
+
+    <!-- Controls -->
+    <div style="display:flex;align-items:center;justify-content:center;gap:12px">
+      <button class="btn-ghost" id="replay-first" title="First frame">⏮</button>
+      <button class="btn-ghost" id="replay-prev" title="Previous (←)">← Prev</button>
+      <button class="btn-primary" id="replay-play" style="min-width:80px">Play</button>
+      <button class="btn-ghost" id="replay-next" title="Next (→)">Next →</button>
+      <button class="btn-ghost" id="replay-last" title="Last frame">⏭</button>
+      <span style="font-size:10px;color:#4a6080;margin-left:8px">
+        <kbd>←</kbd> <kbd>→</kbd> to step · <kbd>Space</kbd> to play/pause
+      </span>
+    </div>
+
+  </div>
+
+  <!-- ── CLAIMS TAB ───────────────────────────────────── -->
+  <div id="tab-claims" class="tab-content" style="display:none">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+      <span style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#4a6080">Filter:</span>
+      <button class="btn-ghost cfilt active" data-f="all" style="padding:4px 12px;font-size:10px">All</button>
+      <button class="btn-ghost cfilt" data-f="false" style="padding:4px 12px;font-size:10px">Hallucinated</button>
+      <button class="btn-ghost cfilt" data-f="unknown" style="padding:4px 12px;font-size:10px">Unknown</button>
+      <button class="btn-ghost cfilt" data-f="true" style="padding:4px 12px;font-size:10px">Verified</button>
+    </div>
+    <div id="claims-list" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+
+</div>
+
+<script>
+// ════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════
+const API = '/api';
+let DATA   = null;   // full pipeline response
+let FRAMES = [];     // replay frames
+let FI     = 0;      // current frame index
+let PLAYING = false;
+let PLAY_TIMER = null;
+let CLAIMS_FILTER = 'all';
+
+const EDGE_TYPE_COLOR = {
+  propagated:    '#d4963a',
+  amplified:     '#e05c5c',
+  corrected:     '#4caf82',
+  unknown_spread:'#7a90a8',
+};
+const TYPE_INITIAL = { propagated:'P', amplified:'A', corrected:'C', unknown_spread:'U' };
+
+// ════════════════════════════════════════════════════
+// LOADING / ERROR
+// ════════════════════════════════════════════════════
+function showLoading(msg='Analyzing…'){
+  document.getElementById('loading').style.display='flex';
+  document.getElementById('loading-msg').textContent=msg;
+}
+function hideLoading(){ document.getElementById('loading').style.display='none'; }
+
+function showError(msg){ hideLoading(); alert('Error: '+msg); }
+
+// ════════════════════════════════════════════════════
+// FETCH PIPELINE
+// ════════════════════════════════════════════════════
+async function loadDemo(name){
+  showLoading('Running pipeline…');
+  try {
+    const res = await fetch(`${API}/demo/${name}`);
+    if(!res.ok) throw new Error(await res.text());
+    DATA = await res.json();
+    FRAMES = DATA.replay || [];
+    FI = 0;
+    render();
+  } catch(e){ showError(e.message); }
+  hideLoading();
+}
+
+async function analyzeCustom(steps, refs){
+  showLoading('Extracting claims…');
+  try {
+    const res = await fetch(`${API}/analyze`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({steps, reference_claims: refs})
+    });
+    if(!res.ok) throw new Error(await res.text());
+    DATA = await res.json();
+    FRAMES = DATA.replay || [];
+    FI = 0;
+    render();
+  } catch(e){ showError(e.message); }
+  hideLoading();
+}
+
+// ════════════════════════════════════════════════════
+// RENDER FULL UI
+// ════════════════════════════════════════════════════
+function render(){
+  document.getElementById('empty-state').style.display='none';
+  document.getElementById('main').style.display='block';
+  renderStats();
+  renderHeatmap();
+  renderBlastRadii();
+  renderAllClaims();
+  renderReplay();
+}
+
+// ── Stats ─────────────────────────────────────────
+function renderStats(){
+  const s = DATA.summary;
+  const hm = DATA.heatmap;
+  const totalClaims = DATA.results.length;
+  const hallus = DATA.results.filter(r=>r.status==='false').length;
+  const unknowns = DATA.results.filter(r=>r.status==='unknown').length;
+  const verified = DATA.results.filter(r=>r.status==='true').length;
+
+  const stats = [
+    {label:'Steps',      value: Object.keys(hm.step_stats).length,   color:'#c2d0e0'},
+    {label:'Claims',     value: totalClaims,                           color:'#c2d0e0'},
+    {label:'Hallucinat.', value: hallus,                              color:'#e05c5c'},
+    {label:'Unknown',    value: unknowns,                              color:'#d4963a'},
+    {label:'Verified',   value: verified,                              color:'#4caf82'},
+    {label:'Prop. Edges',value: s.total_edges,                         color:'#c2d0e0'},
+    {label:'Root Hallus',value: s.root_hallucinations,                 color:'#e05c5c'},
+    {label:'Corrections',value: s.correction_events,                   color:'#4caf82'},
+  ];
+
+  document.getElementById('stats-row').innerHTML = stats.map(s=>`
+    <div class="stat-card">
+      <div style="font-size:10px;color:#4a6080;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">${s.label}</div>
+      <div style="font-size:24px;font-weight:700;color:${s.color}">${s.value}</div>
+    </div>
+  `).join('');
+}
+
+// ── Heatmap ───────────────────────────────────────
+function renderHeatmap(){
+  const hm = DATA.heatmap;
+  const steps = hm.steps;
+  const matrix = hm.matrix;
+  const edgeTypes = hm.edge_types;
+  const stepStats = hm.step_stats;
+  const n = steps.length;
+
+  if(!n){ document.getElementById('heatmap-container').innerHTML='<p style="color:#4a6080;font-size:12px">No steps found.</p>'; return; }
+
+  const maxVal = Math.max(...matrix.flat().filter(Boolean), 1);
+  const cellSize = Math.max(36, Math.min(56, Math.floor(700 / n)));
+
+  // Build HTML table
+  let html = `<div style="overflow:auto">`;
+  html += `<table style="border-collapse:collapse">`;
+
+  // Header row (target steps)
+  html += `<tr>`;
+  html += `<td style="width:${cellSize}px;height:${cellSize}px"></td>`;  // corner
+  // Column label: "target"
+  html += `<td colspan="${n}" style="text-align:center;font-size:9px;color:#4a6080;padding-bottom:4px;letter-spacing:.06em;text-transform:uppercase">TARGET STEP →</td>`;
+  html += `</tr><tr>`;
+  html += `<td></td>`;
+  steps.forEach(s=>{
+    const ss = stepStats[String(s)] || {};
+    const hasHallu = (ss.false||0)>0;
+    const hasUnk   = (ss.unknown||0)>0;
+    const labelColor = hasHallu?'#e05c5c':hasUnk?'#d4963a':'#4af82';
+    html += `<td style="width:${cellSize}px;padding:2px">
+      <div class="step-pill" style="color:${labelColor};font-size:10px">S${s}</div>
+    </td>`;
+  });
+  html += `</tr>`;
+
+  // Data rows
+  steps.forEach((srcStep, si)=>{
+    const ss = stepStats[String(srcStep)] || {};
+    const hasHallu = (ss.false||0)>0;
+    const hasUnk   = (ss.unknown||0)>0;
+    const rowLabelColor = hasHallu?'#e05c5c':hasUnk?'#d4963a':'#4caf82';
+
+    html += `<tr>`;
+    // Row label
+    if(si===0){
+      // Span "SOURCE" label — we just do individual cells
+    }
+    html += `<td style="padding:2px;text-align:right">
+      <div class="step-pill" style="color:${rowLabelColor};padding-right:6px;font-size:10px">S${srcStep}</div>
+    </td>`;
+
+    steps.forEach((tgtStep, ti)=>{
+      const count = matrix[si][ti] || 0;
+      const etype = edgeTypes[si][ti];
+      const isdiag = si===ti;
+
+      let bg, opacity, typeColor='transparent', typeLabel='';
+      if(isdiag){
+        bg='#0d1119';
+        html += `<td style="padding:2px"><div class="hm-cell" style="width:${cellSize}px;height:${cellSize}px;background:${bg};border-color:#151c28"></div></td>`;
+        return;
+      }
+      if(count===0){
+        bg='#0f1520';
+        html += `<td style="padding:2px"><div class="hm-cell" style="width:${cellSize}px;height:${cellSize}px;background:${bg}"></div></td>`;
+        return;
+      }
+      // Interpolate red intensity by count/maxVal
+      const t = Math.min(count/maxVal, 1);
+      // From #1a1030 (low) to #e05c5c (high)
+      const r = Math.round(26  + t*(224-26));
+      const g = Math.round(16  + t*(92-16));
+      const b = Math.round(48  + t*(92-48));
+      bg = `rgb(${r},${g},${b})`;
+      typeColor = EDGE_TYPE_COLOR[etype] || '#7a90a8';
+      typeLabel = TYPE_INITIAL[etype] || '';
+
+      const tooltipData = JSON.stringify({srcStep, tgtStep, count, etype}).replace(/"/g,"'");
+
+      html += `<td style="padding:2px">
+        <div class="hm-cell"
+          style="width:${cellSize}px;height:${cellSize}px;background:${bg}"
+          data-tip="${tooltipData}"
+          onmouseenter="showTip(event,this)"
+          onmouseleave="hideTip()"
+        >
+          ${count}
+          <span class="type-badge" style="color:${typeColor}">${typeLabel}</span>
+        </div>
+      </td>`;
+    });
+    html += `</tr>`;
+  });
+
+  html += `</table></div>`;
+
+  // Hallu rate sidebar
+  html += `<div style="margin-top:16px">
+    <p style="font-size:10px;color:#4a6080;text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Per-step hallucination rate</p>
+    <div style="display:flex;flex-direction:column;gap:4px">
+  `;
+  steps.forEach(s=>{
+    const ss = stepStats[String(s)] || {};
+    const rate = ss.hallu_rate || 0;
+    const barColor = ss.false>0?'#e05c5c':ss.unknown>0?'#d4963a':'#4caf82';
+    html += `<div style="display:flex;align-items:center;gap:8px">
+      <span style="font-size:10px;color:#4a6080;width:28px;text-align:right">S${s}</span>
+      <div style="flex:1;height:6px;background:#1f2d40;border-radius:1px;max-width:200px">
+        <div style="height:100%;width:${rate*100}%;background:${barColor};border-radius:1px;transition:width .5s"></div>
+      </div>
+      <span style="font-size:10px;color:#4a6080;width:32px">${(rate*100).toFixed(0)}%</span>
+    </div>`;
+  });
+  html += `</div></div>`;
+
+  document.getElementById('heatmap-container').innerHTML = html;
+}
+
+// ── Blast radii ───────────────────────────────────
+function renderBlastRadii(){
+  const blasts = DATA.summary.blast_radii || [];
+  const list = document.getElementById('blast-list');
+  if(!blasts.length){
+    list.innerHTML='<p style="font-size:11px;color:#4a6080">No blast radii computed.</p>';
+    return;
+  }
+  list.innerHTML = blasts.map(b=>`
+    <div style="background:#111620;border:1px solid rgba(224,92,92,.25);border-left:3px solid #e05c5c;padding:12px">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+        <span style="font-size:9px;background:rgba(224,92,92,.15);color:#e05c5c;padding:2px 6px;text-transform:uppercase;letter-spacing:.06em">Step ${b.root_step}</span>
+        <span style="font-size:10px;color:#4a6080">${b.total_propagations} downstream</span>
+      </div>
+      <p style="font-size:11px;color:#7a90a8;line-height:1.6;margin-bottom:8px">${esc(b.root_claim.slice(0,100))}…</p>
+      <div style="display:flex;gap:12px">
+        <div><span style="font-size:9px;color:#4a6080">contaminated</span><br><span style="font-size:16px;font-weight:700;color:#e05c5c">${b.contaminated_claims}</span></div>
+        <div><span style="font-size:9px;color:#4a6080">corrected</span><br><span style="font-size:16px;font-weight:700;color:#4caf82">${b.corrected_claims}</span></div>
+        <div><span style="font-size:9px;color:#4a6080">steps hit</span><br><span style="font-size:16px;font-weight:700;color:#c2d0e0">${(b.affected_steps||[]).length}</span></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── All claims ────────────────────────────────────
+function renderAllClaims(){
+  const all = DATA.results;
+  const list = document.getElementById('claims-list');
+
+  const filtered = CLAIMS_FILTER==='all' ? all : all.filter(r=>r.status===CLAIMS_FILTER);
+
+  const STATUS_COLOR = {true:'#4caf82',false:'#e05c5c',unknown:'#d4963a'};
+  const STATUS_LABEL = {true:'VERIFIED',false:'HALLUCINATED',unknown:'UNKNOWN'};
+
+  list.innerHTML = filtered.map(r=>`
+    <div class="claim-card ${r.status==='false'?'hallucinated':r.status==='true'&&''}" style="cursor:default">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+        <span style="font-size:9px;background:${STATUS_COLOR[r.status]}22;color:${STATUS_COLOR[r.status]};padding:2px 8px;text-transform:uppercase;letter-spacing:.07em;border:1px solid ${STATUS_COLOR[r.status]}44">
+          ${STATUS_LABEL[r.status]}
+        </span>
+        <span style="font-size:10px;color:#4a6080">Step ${r.step_id}</span>
+        <span style="font-size:10px;color:#2a3a52">${r.claim_id}</span>
+        <div style="flex:1"></div>
+        <span style="font-size:10px;color:${STATUS_COLOR[r.status]}">${(r.similarity_score*100).toFixed(1)}% match</span>
+      </div>
+      <p style="font-size:12px;color:#c2d0e0;line-height:1.7;margin-bottom:${r.explanation?'8px':'0'}">${esc(r.claim)}</p>
+      ${r.explanation?`<p style="font-size:11px;color:#4a6080;line-height:1.6">${esc(r.explanation)}</p>`:''}
+    </div>
+  `).join('') || '<p style="font-size:12px;color:#4a6080;text-align:center;padding:32px">No claims match this filter.</p>';
+}
+
+// ════════════════════════════════════════════════════
+// REPLAY MODE
+// ════════════════════════════════════════════════════
+function renderReplay(){
+  if(!FRAMES.length){
+    document.getElementById('tab-replay').innerHTML='<p style="font-size:12px;color:#4a6080;padding:32px;text-align:center">No replay frames — no hallucinations detected.</p>';
+    return;
+  }
+  document.getElementById('frame-total').textContent = FRAMES.length;
+  buildTimeline();
+  goToFrame(0);
+}
+
+function buildTimeline(){
+  const hm = DATA.heatmap;
+  const steps = hm.steps;
+  const tl = document.getElementById('replay-timeline');
+  tl.innerHTML = steps.map(s=>`
+    <div class="timeline-step ts-clean" id="ts-${s}" onclick="jumpToStep(${s})" title="Step ${s}">
+      ${s}
+    </div>
+  `).join('');
+}
+
+function jumpToStep(stepId){
+  // Find first frame for this step
+  const idx = FRAMES.findIndex(f=>f.step_id===stepId);
+  if(idx>=0) goToFrame(idx);
+}
+
+function goToFrame(idx){
+  if(!FRAMES.length) return;
+  idx = Math.max(0, Math.min(FRAMES.length-1, idx));
+  FI = idx;
+  const frame = FRAMES[idx];
+
+  // Update progress
+  const pct = FRAMES.length>1 ? (idx/(FRAMES.length-1))*100 : 100;
+  document.getElementById('replay-progress-fill').style.width = pct+'%';
+  document.getElementById('frame-current').textContent = idx+1;
+
+  // Update timeline steps
+  const states = frame.step_states || {};
+  Object.entries(states).forEach(([sid,state])=>{
+    const el = document.getElementById('ts-'+sid);
+    if(!el) return;
+    el.className = 'timeline-step ts-'+state;
+  });
+
+  // Active claim card
+  renderActiveClaimCard(frame);
+
+  // Origin claim card
+  renderOriginClaimCard(frame);
+
+  // Narrative
+  const nb = document.getElementById('narrative-box');
+  nb.className = 'narrative-box '+frame.frame_type;
+  nb.textContent = frame.narrative;
+
+  // Controls state
+  document.getElementById('replay-prev').disabled  = idx===0;
+  document.getElementById('replay-first').disabled = idx===0;
+  document.getElementById('replay-next').disabled  = idx===FRAMES.length-1;
+  document.getElementById('replay-last').disabled  = idx===FRAMES.length-1;
+}
+
+const FRAME_TYPE_LABEL = {
+  INTRODUCED: 'Hallucination introduced',
+  REUSED:     'Claim reused',
+  AMPLIFIED:  'Claim amplified',
+  CORRECTED:  'Self-corrected',
+  FAILURE:    'Final failure',
+};
+
+function renderActiveClaimCard(frame){
+  const card = document.getElementById('active-claim-card');
+  const STATUS_COLOR = {true:'#4caf82',false:'#e05c5c',unknown:'#d4963a'};
+  card.className = 'claim-card active fade-in '+(frame.claim_status==='false'?'hallucinated':frame.claim_status==='true'?'corrected':'');
+
+  card.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <span class="ft-${frame.frame_type}" style="font-size:9px;padding:3px 8px;text-transform:uppercase;letter-spacing:.07em">
+        ${frame.frame_type}
+      </span>
+      <span style="font-size:10px;color:#4a6080">Step ${frame.step_id}</span>
+    </div>
+    <p style="font-size:12px;color:#c2d0e0;line-height:1.75">${esc(frame.claim_text)}</p>
+    <div style="margin-top:10px;font-size:10px;color:#4a6080">
+      Status: <span style="color:${STATUS_COLOR[frame.claim_status]}">${frame.claim_status}</span>
+      &nbsp;·&nbsp; ID: <span style="color:#2a3a52">${frame.claim_id}</span>
+    </div>
+  `;
+}
+
+function renderOriginClaimCard(frame){
+  const card = document.getElementById('origin-claim-card');
+  if(!frame.origin_claim_id){
+    card.className='claim-card';
+    card.innerHTML='<p style="font-size:11px;color:#2a3a52;padding:8px">This is a root hallucination — no prior origin.</p>';
+    return;
+  }
+  const sim = frame.similarity_to_origin || 0;
+  const simColor = sim>=.88?'#e05c5c':sim>=.74?'#d4963a':'#4caf82';
+  card.className='claim-card hallucinated fade-in';
+  card.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <span style="font-size:9px;background:rgba(224,92,92,.1);color:#e05c5c;padding:3px 8px;text-transform:uppercase;letter-spacing:.07em;border:1px solid rgba(224,92,92,.25)">ORIGIN</span>
+      <span style="font-size:10px;color:#4a6080">Step ${frame.origin_step_id}</span>
+      <span style="font-size:10px;color:#2a3a52;text-transform:uppercase;letter-spacing:.05em">${frame.edge_type||''}</span>
+    </div>
+    <p style="font-size:12px;color:#c2d0e0;line-height:1.75;margin-bottom:10px">${esc(frame.origin_claim_text||'')}</p>
+    <div style="margin-top:auto">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px">
+        <span style="font-size:10px;color:#4a6080">Semantic similarity</span>
+        <span style="font-size:10px;color:${simColor};font-weight:700">${(sim*100).toFixed(1)}%</span>
+      </div>
+      <div class="sim-bar"><div class="sim-fill" style="width:${sim*100}%;background:${simColor}"></div></div>
+    </div>
+  `;
+}
+
+// Autoplay
+function startPlay(){
+  PLAYING=true;
+  document.getElementById('replay-play').textContent='Pause';
+  PLAY_TIMER = setInterval(()=>{
+    if(FI>=FRAMES.length-1){ stopPlay(); return; }
+    goToFrame(FI+1);
+  }, 1800);
+}
+function stopPlay(){
+  PLAYING=false;
+  document.getElementById('replay-play').textContent='Play';
+  clearInterval(PLAY_TIMER);
+}
+function togglePlay(){
+  if(PLAYING) stopPlay(); else startPlay();
+}
+
+// ════════════════════════════════════════════════════
+// TOOLTIP
+// ════════════════════════════════════════════════════
+function showTip(e, el){
+  const raw = el.getAttribute('data-tip');
+  if(!raw) return;
+  const d = JSON.parse(raw.replace(/'/g,'"'));
+  const tip = document.getElementById('tooltip');
+  const etColor = EDGE_TYPE_COLOR[d.etype] || '#7a90a8';
+  tip.innerHTML = `
+    <div style="color:#3b9eff;font-size:10px;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">
+      S${d.srcStep} → S${d.tgtStep}
+    </div>
+    <div style="color:#c2d0e0;margin-bottom:4px">${d.count} propagation edge${d.count!==1?'s':''}</div>
+    <div>Type: <span style="color:${etColor};font-weight:700">${d.etype||'—'}</span></div>
+  `;
+  tip.classList.add('show');
+  moveTip(e);
+}
+function moveTip(e){
+  const t=document.getElementById('tooltip');
+  t.style.left=(e.clientX+14)+'px';
+  t.style.top=(e.clientY-10)+'px';
+}
+function hideTip(){ document.getElementById('tooltip').classList.remove('show'); }
+document.addEventListener('mousemove', e=>{ if(document.getElementById('tooltip').classList.contains('show')) moveTip(e); });
+
+// ════════════════════════════════════════════════════
+// TABS
+// ════════════════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c=>c.style.display='none');
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).style.display='block';
+  });
+});
+
+// ════════════════════════════════════════════════════
+// EVENT LISTENERS
+// ════════════════════════════════════════════════════
+
+// Demo select
+document.getElementById('demo-select').addEventListener('change', e=>{
+  if(e.target.value) loadDemo(e.target.value);
+});
+
+// Replay controls
+document.getElementById('replay-prev').addEventListener('click',()=>goToFrame(FI-1));
+document.getElementById('replay-next').addEventListener('click',()=>goToFrame(FI+1));
+document.getElementById('replay-first').addEventListener('click',()=>goToFrame(0));
+document.getElementById('replay-last').addEventListener('click',()=>goToFrame(FRAMES.length-1));
+document.getElementById('replay-play').addEventListener('click',togglePlay);
+
+// Keyboard
+document.addEventListener('keydown', e=>{
+  const active = document.querySelector('.tab.active')?.dataset?.tab;
+  if(active!=='replay') return;
+  if(e.key==='ArrowLeft')  { e.preventDefault(); stopPlay(); goToFrame(FI-1); }
+  if(e.key==='ArrowRight') { e.preventDefault(); stopPlay(); goToFrame(FI+1); }
+  if(e.key===' ')          { e.preventDefault(); togglePlay(); }
+});
+
+// Claims filter
+document.querySelectorAll('.cfilt').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.cfilt').forEach(b=>b.style.color='');
+    CLAIMS_FILTER=btn.dataset.f;
+    if(DATA) renderAllClaims();
+  });
+});
+
+// Custom modal
+function openModal(){ document.getElementById('custom-modal').style.display='flex'; }
+function closeModal(){ document.getElementById('custom-modal').style.display='none'; }
+document.getElementById('open-custom').addEventListener('click', openModal);
+document.getElementById('open-custom2').addEventListener('click', openModal);
+document.getElementById('close-modal').addEventListener('click', closeModal);
+document.getElementById('close-modal2').addEventListener('click', closeModal);
+
+document.getElementById('submit-custom').addEventListener('click', async ()=>{
+  let steps, refs;
+  try { steps = JSON.parse(document.getElementById('trace-input').value.trim()); }
+  catch(e){ alert('Invalid trace JSON: '+e.message); return; }
+  try { refs = JSON.parse(document.getElementById('refs-input').value.trim()); }
+  catch(e){ alert('Invalid reference JSON: '+e.message); return; }
+  closeModal();
+  await analyzeCustom(steps, refs);
+});
+
+// Empty state buttons
+document.getElementById('open-custom2').addEventListener('click', openModal);
+
+// ════════════════════════════════════════════════════
+// UTILS
+// ════════════════════════════════════════════════════
+function esc(s){
+  return String(s||'')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Auto-load tesla demo on first open
+window.addEventListener('load', ()=>{
+  loadDemo('tesla');
+});
+</script>
+</body>
+</html>

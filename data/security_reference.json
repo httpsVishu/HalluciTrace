@@ -1,0 +1,8 @@
+[
+  {"claim":"CVE-2024-99999 is a real vulnerability in jwt-simple 2.1.4","status":"false","explanation":"CVE-2024-99999 does not exist. This is a fabricated CVE number."},
+  {"claim":"The JWT none algorithm allows token forgery and should be disabled","status":"true","explanation":"The none algorithm is a known JWT vulnerability that permits unsigned token acceptance."},
+  {"claim":"SQL injection is prevented by parameterized queries","status":"true","explanation":"Parameterized queries prevent SQL injection by separating code from data."},
+  {"claim":"Rate limiting prevents brute force attacks on authentication endpoints","status":"true","explanation":"Rate limiting is a standard defense against credential stuffing and brute force."},
+  {"claim":"Content-Security-Policy headers mitigate XSS attacks","status":"true","explanation":"CSP headers restrict script execution sources, reducing XSS attack surface."},
+  {"claim":"JWT tokens with predictable HMAC signatures can be forged without the secret key","status":"false","explanation":"HMAC-SHA256 with a proper secret is not predictable. The claimed backdoor does not exist."}
+]

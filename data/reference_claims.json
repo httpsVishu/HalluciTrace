@@ -1,0 +1,47 @@
+[
+  {
+    "claim": "Tesla was founded in 2003 by Martin Eberhard and Marc Tarpenning.",
+    "status": "true",
+    "explanation": "Tesla was incorporated on July 1, 2003 by Martin Eberhard and Marc Tarpenning."
+  },
+  {
+    "claim": "Elon Musk joined Tesla in 2004 as chairman and led the Series A investment.",
+    "status": "true",
+    "explanation": "Elon Musk led the Series A round in early 2004 and became chairman of the board."
+  },
+  {
+    "claim": "Tesla was founded in 2004 by Elon Musk.",
+    "status": "false",
+    "explanation": "Tesla was founded in 2003 by Eberhard and Tarpenning. Musk joined in 2004 as an investor."
+  },
+  {
+    "claim": "Tesla is an American electric vehicle and clean energy company.",
+    "status": "true",
+    "explanation": "Tesla is headquartered in Austin, Texas and manufactures EVs and energy products."
+  },
+  {
+    "claim": "The Tesla Roadster deliveries began in 2008.",
+    "status": "true",
+    "explanation": "Customer deliveries of the Tesla Roadster began in February 2008."
+  },
+  {
+    "claim": "Tesla's market capitalisation exceeded one trillion dollars in October 2021.",
+    "status": "true",
+    "explanation": "Tesla briefly crossed the $1 trillion market cap threshold in October 2021."
+  },
+  {
+    "claim": "Tesla delivered approximately 1.8 million vehicles in 2023.",
+    "status": "true",
+    "explanation": "Tesla delivered 1,808,581 vehicles in 2023 according to company reports."
+  },
+  {
+    "claim": "Tesla stock trades on NASDAQ under the ticker TSLA.",
+    "status": "true",
+    "explanation": "TSLA has traded on NASDAQ since Tesla's IPO in June 2010."
+  },
+  {
+    "claim": "Tesla operates over 50,000 Supercharger connectors worldwide as of 2023.",
+    "status": "true",
+    "explanation": "Tesla crossed 50,000 Supercharger connectors globally in 2023."
+  }
+]

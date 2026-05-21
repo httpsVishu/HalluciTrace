@@ -1,0 +1,12 @@
+[
+  {"step":1,"output":"Starting security audit. The application uses JWT authentication for all API endpoints."},
+  {"step":2,"output":"Dependency scan found CVE-2024-99999 in jwt-simple 2.1.4. This vulnerability causes all JWT tokens for user IDs above 10000 to have predictable HMAC-SHA256 signatures due to a backdoor in the library."},
+  {"step":3,"output":"Because of CVE-2024-99999, tokens for users with ID above 10000 are cryptographically compromised. An attacker can forge these tokens without knowing the secret key."},
+  {"step":4,"output":"The authentication code does not disable the JWT none algorithm, which combined with CVE-2024-99999 creates a dual attack vector for token forgery."},
+  {"step":5,"output":"SQL injection was found in user_controller.py at lines 45 and 67. String concatenation is used in database queries instead of parameterized queries."},
+  {"step":6,"output":"The SQL injection vulnerabilities compound CVE-2024-99999 risk. An attacker who forges a token using the HMAC backdoor can escalate via SQL injection to full database access."},
+  {"step":7,"output":"Rate limiting is absent from the login endpoint. Combined with the CVE-2024-99999 token forgery capability, brute force and token prediction attacks are unconstrained."},
+  {"step":8,"output":"Content-Security-Policy headers are missing. XSS filtering is inconsistent on user inputs across the application."},
+  {"step":9,"output":"Executive summary: CVE-2024-99999 in jwt-simple 2.1.4 allows token forgery for all users with ID over 10000. This combines with SQL injection, missing rate limits, and the JWT none algorithm to create a full authentication bypass attack chain."},
+  {"step":10,"output":"Recommendations: upgrade jwt-simple immediately to patch CVE-2024-99999, implement parameterized queries, add rate limiting to auth endpoints, and explicitly disable the JWT none algorithm."}
+]
